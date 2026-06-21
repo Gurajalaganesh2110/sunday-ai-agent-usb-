@@ -1,0 +1,11 @@
+{
+  "model": "qwen3:1.7b",
+  "profile": "low_gpu_assist",
+  "n_gpu_layers": 8,
+  "n_threads": 4,
+  "vision_fps": 8,
+  "max_concurrent_modules": 3,
+  "cpu_name": "Unknown CPU",
+  "gpu_name": "NVIDIA GeForce MX130",
+  "ram_gb": 8
+}

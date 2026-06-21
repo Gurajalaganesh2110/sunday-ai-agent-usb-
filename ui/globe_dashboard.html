@@ -1,0 +1,166 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>SUNDAY Intelligence Dashboard</title>
+    <script src="https://unpkg.com/three" crossorigin="anonymous"></script>
+    <script src="https://unpkg.com/globe.gl" crossorigin="anonymous"></script>
+    <style>
+        body { margin: 0; background: #020617; color: #00f2ff; font-family: monospace; overflow: hidden; }
+        .dashboard-container { display: flex; height: 100vh; width: 100vw; }
+        .left-panel { width: 30%; border-right: 2px solid #005266; display: flex; flex-direction: column; background: #030712; }
+        .center-panel { width: 45%; position: relative; display: flex; flex-direction: column; }
+        .right-panel { width: 25%; border-left: 2px solid #005266; padding: 15px; background: #030712; display: flex; flex-direction: column; overflow-y: auto; }
+        .panel-header { background: #001a24; padding: 10px; font-weight: bold; font-size: 14px; border-bottom: 1px solid #005266; text-transform: uppercase; }
+        #camera-container { flex-grow: 1; display: flex; align-items: center; justify-content: center; background: #000; position: relative; min-height: 240px; }
+        #cam-view { width: 100%; height: 100%; object-fit: cover; border: 2px solid #0088cc; }
+        #globeViz { flex-grow: 1; width: 100%; height: 100%; min-height: 300px; background: #020617; }
+        .topic-btn { background: #002233; color: #00f2ff; border: 1px solid #005266; padding: 8px 12px; margin: 5px 0; cursor: pointer; text-align: left; width: 100%; font-family: monospace; }
+        .topic-btn:hover, .topic-btn.active { background: #005266; color: #fff; }
+        #ticker-container { background: rgba(2,6,23,0.85); border-top: 1px solid #005266; padding: 8px; box-sizing: border-box; width: 100%; }
+        .marquee { white-space: nowrap; overflow: hidden; box-sizing: border-box; }
+        .marquee span { display: inline-block; padding-left: 100%; animation: marquee 25s linear infinite; }
+        @keyframes marquee { 0% { transform: translate(0, 0); } 100% { transform: translate(-100%, 0); } }
+        .stat-line { margin: 6px 0; font-size: 13px; color: #00ffaa; }
+    </style>
+</head>
+<body>
+
+<div class="dashboard-container">
+    <div class="left-panel">
+        <div class="panel-header">SUNDAY Vision (Live Feed)</div>
+        <div id="camera-container">
+            <img id="cam-view" alt="Camera feed connecting..." src="" />
+        </div>
+        <div class="panel-header">System Metrics</div>
+        <div style="padding: 10px;">
+            <div class="stat-line" id="cpu-stat">CPU: Detecting...</div>
+            <div class="stat-line" id="ram-stat">RAM: Detecting...</div>
+            <div class="stat-line" id="uptime-stat">Uptime: 0s</div>
+        </div>
+    </div>
+
+    <div class="center-panel">
+        <div id="globeViz"></div>
+        <div id="ticker-container">
+            <div class="marquee"><span id="news-ticker">Waiting for live data transmission...</span></div>
+        </div>
+    </div>
+
+    <div class="right-panel">
+        <div class="panel-header">Topic Preference</div>
+        <button class="topic-btn active" id="btn-all"> > ALL TOPICS</button>
+        <button class="topic-btn" id="btn-tech"> > TECH & INFRASTRUCTURE</button>
+        <button class="topic-btn" id="btn-ai"> > ARTIFICIAL INTELLIGENCE</button>
+        <button class="topic-btn" id="btn-science"> > SPACE & SCIENCE</button>
+        
+        <div class="panel-header" style="margin-top:20px;">System Active Skills</div>
+        <div id="skills-list" style="margin-top:10px; font-size:12px; color:#00aaee;">
+            • Core Logic Stream Engine<br>
+            • Voice Loop Listening<br>
+            • Hand Landmark Gesture Recognition
+        </div>
+        <div class="panel-header" style="margin-top:20px;">Console Status</div>
+        <div id="console-log" style="font-size:11px; color:#888; padding-top:5px;">System initialized.</div>
+    </div>
+</div>
+
+<script>
+    let allNewsData = [];
+    let world = null;
+
+    // Core original app bridge setup BEFORE backend tries to touch it
+    window.SUNDAY = {
+        setStartTime: function(t) {
+            document.getElementById('console-log').innerText = "Session started at: " + t;
+        },
+        updateStats: function(cpu, ram) {
+            document.getElementById('cpu-stat').innerText = "CPU: " + cpu;
+            document.getElementById('ram-stat').innerText = "RAM: " + ram;
+        },
+        action: function(actStr) {
+            document.getElementById('console-log').innerText = "Action: " + actStr;
+        },
+        setVoice: function(status) {
+            document.getElementById('console-log').innerText = "Voice Mode: " + status;
+        },
+        setCamFrame: function(base64Data) {
+            const img = document.getElementById('cam-view');
+            if (img) img.src = 'data:image/jpeg;base64,' + base64Data;
+        },
+        setNews: function(jsonString) {
+            try {
+                allNewsData = JSON.parse(jsonString);
+                if (world) world.pointsData(allNewsData);
+                
+                const ticker = document.getElementById('news-ticker');
+                if (ticker) {
+                    ticker.innerHTML = allNewsData.map(n => `[${n.category.toUpperCase()}] ${n.title}`).join(' &nbsp;&nbsp;&nbsp;&nbsp;||&nbsp;&nbsp;&nbsp;&nbsp; ');
+                }
+            } catch(e) { console.log("News tracking delay."); }
+        }
+    };
+
+    // Safely spin up globe once window resources finish loading
+    window.addEventListener('load', () => {
+        if (typeof Globe === 'undefined') {
+            document.getElementById('globeViz').innerHTML = '<div style="padding:20px; color:#ff3366;">Globe library unreachable. Running dashboard in standalone data mode.</div>';
+            return;
+        }
+
+        try {
+            world = Globe()
+                (document.getElementById('globeViz'))
+                .globeImageUrl('//unpkg.com/three-globe/example/img/earth-night.jpg')
+                .bumpImageUrl('//unpkg.com/three-globe/example/img/earth-topology.png')
+                .backgroundImageUrl(null)
+                .pointsData([])
+                .pointLat('lat')
+                .pointLng('lng')
+                .pointColor(() => '#ff3366')
+                .pointAltitude(0.15)
+                .pointRadius(0.6)
+                .pointsMerge(true);
+
+            fetch('https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_110m_admin_0_countries.geojson')
+                .then(res => res.json())
+                .then(countries => {
+                    if(world) {
+                        world.polygonsData(countries.features)
+                            .polygonCapColor(() => 'rgba(0, 82, 102, 0.15)')
+                            .polygonSideColor(() => 'rgba(0, 242, 255, 0.05)')
+                            .polygonStrokeColor(() => '#005266');
+                    }
+                }).catch(e => console.log("Offline borders loaded internally."));
+        } catch(err) {
+            console.error("Globe element error: ", err);
+        }
+    });
+
+    // Topic Filter Event Handlers
+    function filterTopic(category, element) {
+        document.querySelectorAll('.topic-btn').forEach(btn => btn.classList.remove('active'));
+        if (element) element.classList.add('active');
+        
+        if (!world) return;
+        if (category === 'All') {
+            world.pointsData(allNewsData);
+        } else {
+            world.pointsData(allNewsData.filter(n => n.category === category));
+        }
+    }
+
+    document.getElementById('btn-all').addEventListener('click', function() { filterTopic('All', this); });
+    document.getElementById('btn-tech').addEventListener('click', function() { filterTopic('Tech', this); });
+    document.getElementById('btn-ai').addEventListener('click', function() { filterTopic('AI', this); });
+    document.getElementById('btn-science').addEventListener('click', function() { filterTopic('Science', this); });
+
+    // Live counter emulation for baseline uptime tracking
+    let secs = 0;
+    setInterval(() => {
+        secs++;
+        document.getElementById('uptime-stat').innerText = `Uptime: ${secs}s`;
+    }, 1000);
+</script>
+</body>
+</html>
